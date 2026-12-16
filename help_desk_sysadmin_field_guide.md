@@ -39,7 +39,7 @@ Controlli di prima linea per isolare problemi di IP, risoluzione nomi DNS e perc
 | :--- | :--- | :--- | :--- |
 | **Configurazione IP** | `ipconfig /all` | `ip a` *(o `ifconfig`)* | Mostra schede di rete, indirizzi IPv4/IPv6, Gateway e server DNS. |
 | **Svuotamento cache DNS** | `ipconfig /flushdns` | `sudo resolvectl flush-caches` | Pulisce la cache DNS locale se un hostname punta a un IP obsoleto. |
-| **Rinnovo Lease DHCP** | `ipconfig /release`<br>`ipconfig /renew` | `sudo dhclient -r`<br>`sudo dhclient` | Rilascia l'IP corrente e ne richiede uno nuovo al server DHCP. |
+| **Rinnovo Lease DHCP** | `ipconfig /release`<br>`ipconfig /renew` | `sudo networkctl renew <interfaccia>` *(systemd-networkd)* | Rilascia l'IP corrente e ne richiede uno nuovo al server DHCP. Su sistemi con NetworkManager si riavvia la connessione da `nmcli`; `dhclient` è ormai poco presente. |
 | **Test Raggiungibilità** | `ping 8.8.8.8` | `ping -c 4 8.8.8.8` | Invia pacchetti ICMP per verificare se un host risponde in rete. |
 | **Risoluzione Nomi (DNS)**| `nslookup google.com` | `dig google.com` | Interroga il server DNS per verificare a quale IP corrisponde un dominio. |
 | **Tracciamento Percorso** | `tracert 1.1.1.1` | `traceroute 1.1.1.1` | Identifica i router (hop) attraversati dai pacchetti prima di raggiungere la destinazione. |
@@ -92,13 +92,16 @@ taskkill /PID 4321 /F
 top
 # o versione avanzata: htop
 
-# Trova il PID di un processo specifico
-ps aux | grep firefox
+# Trova il PID di un processo specifico (pgrep evita di catturare il grep stesso)
+pgrep -a firefox
 
-# Chiusura forzata di un processo tramite PID
+# Chiusura controllata tramite PID (SIGTERM): da provare sempre per prima
+kill 4321
+
+# Chiusura forzata (SIGKILL) solo se il processo non risponde
 kill -9 4321
 
-# Chiusura forzata per nome processo
+# Chiusura per nome processo (invia SIGTERM; con -9 diventa forzata)
 killall firefox
 ```
 
@@ -116,7 +119,8 @@ gpupdate /force
 :: Genera un report dettagliato sulle policy applicate all'utente e alla macchina
 gpresult /r
 
-:: Scansione e ripristino dei file di sistema danneggiati
+:: Riparazione dell'immagine di sistema e poi scansione dei file danneggiati
+DISM /Online /Cleanup-Image /RestoreHealth
 sfc /scannow
 
 :: Apertura rapida dell'interfaccia Event Viewer per la consultazione dei log
@@ -131,8 +135,8 @@ sudo journalctl -f
 # Filtro log per uno specifico servizio (es. NetworkManager)
 sudo journalctl -u NetworkManager -e
 
-# Visualizzazione degli ultimi log di sistema di boot
-sudo journalctl -b -1
+# Log dell'avvio corrente (-b -1 = avvio precedente, utile dopo un crash)
+sudo journalctl -b
 ```
 
 ---
@@ -152,7 +156,7 @@ whoami
 :: Informazioni dettagliate sull'hardware, versione Windows e Hotfix/Patch installate
 systeminfo
 
-:: Controlla lo stato di un account nel Dominio Active Directory (es. bloccato/attivo)
+:: Controlla lo stato di un account nel Dominio Active Directory (es. bloccato/attivo; richiede PC unito al dominio)
 net user m.rossi /domain
 ```
 
@@ -174,7 +178,7 @@ id $USER
 ## 🚀 Scripting di Ripristino Rapido
 
 ### Script `.bat` per Windows (Reset Rete Automatizzato)
-Salvare come `reset_network.bat` ed eseguire come Amministratore per risolvere problemi comuni di connettività:
+Salvare come `reset_network.bat` ed eseguire come Amministratore per risolvere problemi comuni di connettività. Attenzione: durante il reset la connessione cade, quindi avvisa l'utente e chiudi eventuali VPN/sessioni remote prima di lanciarlo:
 
 ```cmd
 @echo off
@@ -204,4 +208,26 @@ ping -c 3 8.8.8.8
 ```
 
 ---
-*Maintained for Help Desk & System Administration Teams.*
+*Prontuario rapido per Help Desk e System Administrator.*
+
+---
+
+## ✅ Checklist di Triage (prima di escalare)
+
+1. **Chi e dove:** utente, macchina, sede/rete. Il problema è solo suo o di più utenti?
+2. **Cosa e da quando:** sintomo preciso, messaggio di errore esatto, da quando succede e cosa è cambiato prima (aggiornamenti, spostamenti, nuove periferiche).
+3. **Prove rapide:** riavvio dell'applicazione/macchina, cavo/Wi-Fi, altro utente o altra postazione per isolare se è la macchina o l'account.
+4. **Impatto e urgenza:** quanti utenti fermi e quanto è critico il servizio: da qui nascono Impact, Urgency e quindi la Priority del ticket.
+5. **Documenta:** scrivi nel ticket cosa hai provato e con che esito (Work Notes), così chi prende in carico dopo di te non ripete gli stessi test.
+
+### Porte comuni da ricordare
+| Porta | Servizio |
+| :--- | :--- |
+| 22 | SSH |
+| 53 | DNS |
+| 80 / 443 | HTTP / HTTPS |
+| 389 / 636 | LDAP / LDAPS (Active Directory) |
+| 445 | SMB (condivisioni Windows) |
+| 3389 | RDP (Desktop Remoto) |
+
+Ricorda: se `ping 8.8.8.8` risponde ma i siti non si aprono, la rete c'è e il problema è quasi certamente il DNS.
